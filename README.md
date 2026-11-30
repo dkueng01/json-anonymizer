@@ -9,7 +9,7 @@ A fast, local, developer-focused tool built to anonymize, censor, and truncate J
 - **Value Censoring:** Automatically converts strings to `***[length]***`, numbers to `9999`, and booleans to `false` to maintain data structure without revealing secrets.
 - **Targeted Key Censorship:** Specify a comma-separated list of keys (e.g., `email, phone, ssn`) to rename those specific properties and hide their identities.
 - **Array Truncation:** Limit massive arrays of objects to a specific length (up to 100). Enter `0` to keep the array length infinite.
-- **Responsive UI:** Side-by-side view on desktop, stacked view on mobile. 100% viewport height utilization to eliminate wasted space.
+- **Workspace Views:** Use equal columns, stacked editors, or a wider output pane. Hide either editor or the title and description in **Ansicht**. View preferences are saved in the browser.
 
 ## 🛠️ Tech Stack
 
@@ -47,9 +47,6 @@ Make sure you have [Node.js](https://nodejs.org/) installed on your machine.
 
 ## 💡 How to Use
 
-1. **Paste Data:** Paste your raw JSON object or array into the **Input JSON** editor on the left.
-2. **Format:** Click the `Format` button to pretty-print your input JSON.
-3. **Censor Values:** Toggle "Censor Values" on or off depending on whether you want to obfuscate all values globally.
-4. **Censor Keys:** Enter specific keys you want to hide (e.g., `id, secretToken`). The tool will rename them to `censored_key_[length]`.
-5. **Truncate Arrays:** If you paste an array with thousands of items, set the **Max Array Length** to `5` or `10` to shrink the output. Set it to `0` to process all items.
-6. **Copy Output:** Click `Copy` on the right side to copy the safe, anonymized JSON to your clipboard.
+1. Paste your JSON into **Input JSON**. Click **Formatieren** to pretty-print it.
+2. Open **Optionen** to toggle **Werte maskieren**, enter comma-separated keys under **Schlüssel maskieren**, or set **Max. Array-Länge**. Set the limit to `0` to keep all items.
+3. Click **Kopieren** in **Output** to copy the result to your clipboard.

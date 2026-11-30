@@ -1,203 +1,201 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
-import Editor, { OnMount } from "@monaco-editor/react";
-import { processJSON } from "@/lib/censor";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { OnMount } from "@monaco-editor/react";
+import { AnonymizationControls } from "@/components/editor/AnonymizationControls";
+import { CodeEditor } from "@/components/editor/CodeEditor";
+import { ViewControls } from "@/components/editor/ViewControls";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
-import { Separator } from "@/components/ui/separator";
+import { processJSON } from "@/lib/censor";
+import { cn } from "@/lib/utils";
+import {
+  DEFAULT_WORKSPACE_VIEW,
+  WORKSPACE_PANES,
+  loadWorkspaceView,
+  saveWorkspaceView,
+  type WorkspaceLayout,
+  type WorkspacePane,
+  type WorkspaceView,
+} from "@/lib/workspace-view";
 
-export default function Home() {
-  const [inputJson, setInputJson] = useState("");
-  const [outputJson, setOutputJson] = useState("");
-  const [error, setError] = useState<string | null>(null);
+const LAYOUT_CLASSES: Record<WorkspaceLayout, string> = {
+  columns: "md:grid-flow-col md:auto-cols-fr md:grid-cols-none",
+  rows: "",
+  output: "md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
+};
 
-  const editorRef = useRef<any>(null);
+type CopyFeedback = {
+  output: string;
+  message: string;
+};
 
+export default function JsonAnonymizerPage() {
+  const [input, setInput] = useState("");
+  const [inputEditor, setInputEditor] = useState<Parameters<OnMount>[0] | null>(null);
   const [censorValues, setCensorValues] = useState(true);
   const [keysToCensor, setKeysToCensor] = useState("");
-  const [maxArrayLength, setMaxArrayLength] = useState<string>("0");
+  const [maxArrayLength, setMaxArrayLength] = useState("0");
+  const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null);
+  const [view, setView] = useState(DEFAULT_WORKSPACE_VIEW);
+  const viewTrigger = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    if (!inputJson || !inputJson.trim()) {
-      setOutputJson("");
-      setError(null);
-      return;
-    }
+    setView(loadWorkspaceView());
+  }, []);
+
+  useEffect(() => {
+    if (!copyFeedback) return;
+    const timer = window.setTimeout(() => setCopyFeedback(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copyFeedback]);
+
+  const inputSize = useMemo(() => new TextEncoder().encode(input).length, [input]);
+  const { output, error } = useMemo(() => {
+    if (!input.trim()) return { output: "", error: null };
 
     try {
-      const parsed = JSON.parse(inputJson);
-      const keysArray = keysToCensor
-        .split(",")
-        .map((k) => k.trim())
-        .filter(Boolean);
-
-      let lengthNum: number | null = parseInt(maxArrayLength, 10);
-      if (isNaN(lengthNum) || lengthNum <= 0) {
-        lengthNum = null;
-      } else if (lengthNum > 100) {
-        lengthNum = 100;
-      }
-
-      const processed = processJSON(parsed, {
+      const limit = parseInt(maxArrayLength, 10);
+      const processed = processJSON(JSON.parse(input), {
         censorValues,
-        keysToCensor: keysArray,
-        maxArrayLength: lengthNum,
+        keysToCensor: keysToCensor.split(",").map((key) => key.trim()).filter(Boolean),
+        maxArrayLength: limit > 0 ? Math.min(limit, 100) : null,
       });
-
-      setOutputJson(JSON.stringify(processed, null, 2));
-      setError(null);
-    } catch (err) {
-      setError("Invalid JSON format");
+      return { output: JSON.stringify(processed, null, 2), error: null };
+    } catch {
+      return { output: "", error: "Ungültiges JSON. Prüfe die Eingabe." };
     }
-  }, [inputJson, censorValues, keysToCensor, maxArrayLength]);
+  }, [input, censorValues, keysToCensor, maxArrayLength]);
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(outputJson);
-  };
+  function updateView(nextView: WorkspaceView) {
+    setView(nextView);
+    saveWorkspaceView(nextView);
+  }
 
-  const handleEditorMount: OnMount = (editor) => {
-    editorRef.current = editor;
-  };
+  function setPaneVisibility(pane: WorkspacePane, visible: boolean) {
+    updateView({ ...view, panes: { ...view.panes, [pane]: visible } });
+  }
 
-  const handleFormat = () => {
-    if (editorRef.current) {
-      editorRef.current.getAction("editor.action.formatDocument").run();
+  function hidePane(pane: WorkspacePane) {
+    viewTrigger.current?.focus();
+    setPaneVisibility(pane, false);
+  }
+
+  async function copyOutput() {
+    try {
+      await navigator.clipboard.writeText(output);
+      setCopyFeedback({ output, message: "Kopiert" });
+    } catch {
+      setCopyFeedback({ output, message: "Kopieren fehlgeschlagen" });
     }
-  };
+  }
+
+  const copyMessage = copyFeedback?.output === output ? copyFeedback.message : null;
+  const { panes } = view;
+  const paneCount = Number(panes.input) + Number(panes.output);
+  const layout = view.layout === "output" && paneCount < 2 ? "columns" : view.layout;
 
   return (
-    <div className="flex h-screen w-full flex-col bg-background font-mono text-sm overflow-hidden">
-      <header className="flex flex-col md:flex-row items-start md:items-center justify-between border-b px-4 py-3 bg-muted/30 gap-4 shrink-0">
-        <h1 className="font-bold tracking-tight text-lg shrink-0">
-          JSON Anonymizer
-        </h1>
+    <main aria-label="JSON-Arbeitsbereich" className="flex h-dvh w-full flex-col gap-3 bg-background p-3 text-foreground md:p-4">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div hidden={!view.showIntro}>
+          <h1 className="text-lg font-semibold tracking-tight">JSON Anonymizer</h1>
+          <p className="text-xs text-muted-foreground">Maskiere Werte und Schlüssel und kürze Arrays direkt im Browser.</p>
+        </div>
 
-        <div className="flex flex-wrap items-center gap-4 md:gap-6 w-full md:w-auto">
-          <div className="flex items-center gap-2">
-            <Switch
-              id="censor-values"
-              checked={censorValues}
-              onCheckedChange={setCensorValues}
-            />
-            <Label htmlFor="censor-values" className="text-xs cursor-pointer whitespace-nowrap">
-              Censor Values
-            </Label>
+        <div className="relative z-20 ml-auto flex items-center gap-3">
+          <div role="status" className="flex items-center gap-2 text-xs font-medium">
+            <span className={cn(
+              "flex items-center gap-1.5",
+              error ? "text-destructive" : output ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"
+            )}>
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+              {error ? "Fehler" : output ? "Gültig" : "Bereit"}
+            </span>
           </div>
 
-          <Separator orientation="vertical" className="hidden md:block h-6" />
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Label htmlFor="keys" className="text-xs whitespace-nowrap">
-              Censor Keys:
-            </Label>
-            <Input
-              id="keys"
-              value={keysToCensor}
-              onChange={(e) => setKeysToCensor(e.target.value)}
-              placeholder="email, phone..."
-              className="h-8 w-full sm:w-48 text-xs"
-            />
-          </div>
-
-          <Separator orientation="vertical" className="hidden md:block h-6" />
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <Label htmlFor="max-length" className="text-xs whitespace-nowrap" title="0 bedeutet unendlich">
-              Max Array Length:
-            </Label>
-            <Input
-              id="max-length"
-              type="number"
-              min="0"
-              max="100"
-              value={maxArrayLength}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                if (val > 100) setMaxArrayLength("100");
-                else setMaxArrayLength(e.target.value);
-              }}
-              placeholder="Inf"
-              className="h-8 w-full sm:w-20 text-xs"
-            />
-          </div>
+          <AnonymizationControls
+            censorValues={censorValues}
+            keysToCensor={keysToCensor}
+            maxArrayLength={maxArrayLength}
+            onCensorValuesChange={setCensorValues}
+            onKeysToCensorChange={setKeysToCensor}
+            onMaxArrayLengthChange={setMaxArrayLength}
+          />
+          <ViewControls
+            view={view}
+            onLayoutChange={(layout) => updateView({ ...view, layout })}
+            onPaneChange={setPaneVisibility}
+            onIntroChange={(showIntro) => updateView({ ...view, showIntro })}
+            triggerRef={viewTrigger}
+          />
         </div>
       </header>
 
-      <main className="flex flex-col md:flex-row flex-1 gap-2 p-2 overflow-hidden">
-        <div className="flex flex-col flex-1 border rounded-md overflow-hidden bg-muted/5 min-h-[300px] md:min-h-0">
-          <div className="flex items-center justify-between px-3 py-2 border-b bg-muted/20 shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-xs text-muted-foreground">
-                Input JSON
-              </span>
-              {error && <span className="text-xs text-destructive">{error}</span>}
-            </div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        {paneCount === 0 && (
+          <div className="grid flex-1 place-content-center justify-items-center gap-3 rounded-md border border-dashed p-6 text-center">
+            <p className="text-sm text-muted-foreground">Alle Codefenster sind ausgeblendet.</p>
             <Button
-              variant="secondary"
+              type="button"
               size="sm"
-              onClick={handleFormat}
-              className="h-6 px-3 text-[10px]"
-              disabled={!inputJson || !!error}
+              variant="outline"
+              onClick={() => {
+                viewTrigger.current?.focus();
+                updateView({ ...view, panes: DEFAULT_WORKSPACE_VIEW.panes });
+              }}
             >
-              Format
+              Alle Fenster einblenden
             </Button>
           </div>
-          <div className="flex-1 relative">
-            <Editor
-              height="100%"
-              defaultLanguage="json"
-              theme="vs-dark"
-              value={inputJson}
-              onChange={(value) => setInputJson(value || "")}
-              onMount={handleEditorMount}
-              options={{
-                minimap: { enabled: false },
-                fontSize: 13,
-                wordWrap: "on",
-                formatOnPaste: true,
-                scrollBeyondLastLine: false,
-                padding: { top: 16, bottom: 16 },
-              }}
-            />
-          </div>
-        </div>
+        )}
 
-        <div className="flex flex-col flex-1 border rounded-md overflow-hidden bg-muted/5 min-h-[300px] md:min-h-0">
-          <div className="flex items-center justify-between px-3 py-2 border-b bg-muted/20 shrink-0">
-            <span className="font-semibold text-xs text-muted-foreground">
-              Output JSON
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleCopy}
-              className="h-6 px-3 text-[10px]"
-              disabled={!outputJson || !!error}
-            >
-              Copy
-            </Button>
+        <div className={cn(
+          "min-h-0 flex-1 auto-rows-[minmax(16rem,1fr)] grid-cols-1 gap-3",
+          paneCount > 0 ? "grid" : "hidden",
+          LAYOUT_CLASSES[layout]
+        )}>
+          <div className="min-h-0 min-w-0" hidden={!panes.input}>
+            <CodeEditor
+              label={WORKSPACE_PANES.input}
+              value={input}
+              onChange={setInput}
+              onMount={setInputEditor}
+              onHide={() => hidePane("input")}
+              error={panes.output ? null : error}
+              metaInfo={<span>{(inputSize / 1000).toFixed(2)} KB</span>}
+              actions={(
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => void inputEditor?.getAction("editor.action.formatDocument")?.run()}
+                  disabled={!inputEditor || !output}
+                >
+                  Formatieren
+                </Button>
+              )}
+            />
           </div>
-          <div className="flex-1 relative">
-            <Editor
-              height="100%"
-              defaultLanguage="json"
-              theme="vs-dark"
-              value={outputJson}
-              options={{
-                readOnly: true,
-                minimap: { enabled: false },
-                fontSize: 13,
-                wordWrap: "on",
-                scrollBeyondLastLine: false,
-                padding: { top: 16, bottom: 16 },
-              }}
+
+          <div className="min-h-0 min-w-0" hidden={!panes.output}>
+            <CodeEditor
+              label={WORKSPACE_PANES.output}
+              value={output}
+              onHide={() => hidePane("output")}
+              readOnly
+              error={error}
+              actions={(
+                <>
+                  <span role="status" className="sr-only">{copyMessage}</span>
+                  <Button type="button" size="xs" variant="outline" onClick={copyOutput} disabled={!output}>
+                    {copyMessage ?? "Kopieren"}
+                  </Button>
+                </>
+              )}
             />
           </div>
         </div>
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
