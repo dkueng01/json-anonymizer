@@ -5,6 +5,7 @@ import type { OnMount } from "@monaco-editor/react";
 import { AnonymizationControls } from "@/components/editor/AnonymizationControls";
 import { CodeEditor } from "@/components/editor/CodeEditor";
 import { ViewControls } from "@/components/editor/ViewControls";
+import { JsonToolsMenu } from "@/components/JsonToolsMenu";
 import { Button } from "@/components/ui/button";
 import { processJSON } from "@/lib/censor";
 import { cn } from "@/lib/utils";
@@ -102,7 +103,7 @@ export default function JsonAnonymizerPage() {
           <p className="text-xs text-muted-foreground">Maskiere Werte und Schlüssel und kürze Arrays direkt im Browser.</p>
         </div>
 
-        <div className="relative z-20 ml-auto flex items-center gap-3">
+        <div className="relative z-20 ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3">
           <div role="status" className="flex items-center gap-2 text-xs font-medium">
             <span className={cn(
               "flex items-center gap-1.5",
@@ -121,13 +122,16 @@ export default function JsonAnonymizerPage() {
             onKeysToCensorChange={setKeysToCensor}
             onMaxArrayLengthChange={setMaxArrayLength}
           />
-          <ViewControls
-            view={view}
-            onLayoutChange={(layout) => updateView({ ...view, layout })}
-            onPaneChange={setPaneVisibility}
-            onIntroChange={(showIntro) => updateView({ ...view, showIntro })}
-            triggerRef={viewTrigger}
-          />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <ViewControls
+              view={view}
+              onLayoutChange={(layout) => updateView({ ...view, layout })}
+              onPaneChange={setPaneVisibility}
+              onIntroChange={(showIntro) => updateView({ ...view, showIntro })}
+              triggerRef={viewTrigger}
+            />
+            <JsonToolsMenu currentTool="anonymizer" />
+          </div>
         </div>
       </header>
 
