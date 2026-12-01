@@ -37,7 +37,7 @@ export default function JsonAnonymizerPage() {
   const [maxArrayLength, setMaxArrayLength] = useState("0");
   const [copyFeedback, setCopyFeedback] = useState<CopyFeedback | null>(null);
   const [view, setView] = useState(DEFAULT_WORKSPACE_VIEW);
-  const viewTrigger = useRef<HTMLElement>(null);
+  const viewTrigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setView(loadWorkspaceView());
