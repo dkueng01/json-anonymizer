@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { OnMount } from "@monaco-editor/react";
 import { AnonymizationControls } from "@/components/editor/AnonymizationControls";
 import { CodeEditor } from "@/components/editor/CodeEditor";
+import { ResizableGrid } from "@/components/editor/ResizableGrid";
 import { ViewControls } from "@/components/editor/ViewControls";
 import { JsonToolsMenu } from "@/components/JsonToolsMenu";
 import { Button } from "@/components/ui/button";
@@ -14,16 +15,9 @@ import {
   WORKSPACE_PANES,
   loadWorkspaceView,
   saveWorkspaceView,
-  type WorkspaceLayout,
   type WorkspacePane,
   type WorkspaceView,
 } from "@/lib/workspace-view";
-
-const LAYOUT_CLASSES: Record<WorkspaceLayout, string> = {
-  columns: "md:grid-flow-col md:auto-cols-fr md:grid-cols-none",
-  rows: "",
-  output: "md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
-};
 
 type CopyFeedback = {
   output: string;
@@ -92,8 +86,7 @@ export default function JsonAnonymizerPage() {
 
   const copyMessage = copyFeedback?.output === output ? copyFeedback.message : null;
   const { panes } = view;
-  const paneCount = Number(panes.input) + Number(panes.output);
-  const layout = view.layout === "output" && paneCount < 2 ? "columns" : view.layout;
+  const anyPaneVisible = panes.input || panes.output;
 
   return (
     <main aria-label="JSON-Arbeitsbereich" className="flex h-dvh w-full flex-col gap-3 bg-background p-3 text-foreground md:p-4">
@@ -125,7 +118,7 @@ export default function JsonAnonymizerPage() {
           <div className="flex items-center gap-2 sm:gap-3">
             <ViewControls
               view={view}
-              onLayoutChange={(layout) => updateView({ ...view, layout })}
+              onLayoutChange={(layout) => updateView({ ...view, layout, sizes: {} })}
               onPaneChange={setPaneVisibility}
               onIntroChange={(showIntro) => updateView({ ...view, showIntro })}
               triggerRef={viewTrigger}
@@ -136,7 +129,7 @@ export default function JsonAnonymizerPage() {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {paneCount === 0 && (
+        {!anyPaneVisible && (
           <div className="grid flex-1 place-content-center justify-items-center gap-3 rounded-md border border-dashed p-6 text-center">
             <p className="text-sm text-muted-foreground">Alle Codefenster sind ausgeblendet.</p>
             <Button
@@ -153,52 +146,51 @@ export default function JsonAnonymizerPage() {
           </div>
         )}
 
-        <div className={cn(
-          "min-h-0 flex-1 auto-rows-[minmax(16rem,1fr)] grid-cols-1 gap-3",
-          paneCount > 0 ? "grid" : "hidden",
-          LAYOUT_CLASSES[layout]
-        )}>
-          <div className="min-h-0 min-w-0" hidden={!panes.input}>
-            <CodeEditor
-              label={WORKSPACE_PANES.input}
-              value={input}
-              onChange={setInput}
-              onMount={setInputEditor}
-              onHide={() => hidePane("input")}
-              error={panes.output ? null : error}
-              metaInfo={<span>{(inputSize / 1000).toFixed(2)} KB</span>}
-              actions={(
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() => void inputEditor?.getAction("editor.action.formatDocument")?.run()}
-                  disabled={!inputEditor || !output}
-                >
-                  Formatieren
-                </Button>
-              )}
-            />
-          </div>
-
-          <div className="min-h-0 min-w-0" hidden={!panes.output}>
-            <CodeEditor
-              label={WORKSPACE_PANES.output}
-              value={output}
-              onHide={() => hidePane("output")}
-              readOnly
-              error={error}
-              actions={(
-                <>
-                  <span role="status" className="sr-only">{copyMessage}</span>
-                  <Button type="button" size="xs" variant="outline" onClick={copyOutput} disabled={!output}>
-                    {copyMessage ?? "Kopieren"}
+        <ResizableGrid
+          view={view}
+          onSizesChange={(sizes) => updateView({ ...view, sizes })}
+          content={{
+            input: (
+              <CodeEditor
+                label={WORKSPACE_PANES.input}
+                value={input}
+                onChange={setInput}
+                onMount={setInputEditor}
+                onHide={() => hidePane("input")}
+                error={panes.output ? null : error}
+                metaInfo={<span>{(inputSize / 1000).toFixed(2)} KB</span>}
+                actions={(
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => void inputEditor?.getAction("editor.action.formatDocument")?.run()}
+                    disabled={!inputEditor || !output}
+                  >
+                    Formatieren
                   </Button>
-                </>
-              )}
-            />
-          </div>
-        </div>
+                )}
+              />
+            ),
+            output: (
+              <CodeEditor
+                label={WORKSPACE_PANES.output}
+                value={output}
+                onHide={() => hidePane("output")}
+                readOnly
+                error={error}
+                actions={(
+                  <>
+                    <span role="status" className="sr-only">{copyMessage}</span>
+                    <Button type="button" size="xs" variant="outline" onClick={copyOutput} disabled={!output}>
+                      {copyMessage ?? "Kopieren"}
+                    </Button>
+                  </>
+                )}
+              />
+            ),
+          }}
+        />
       </div>
     </main>
   );
