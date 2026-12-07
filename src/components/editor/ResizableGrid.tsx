@@ -7,6 +7,7 @@ const panes = ["input", "output"] as const;
 const MIN_WIDTH = 176;
 const MIN_HEIGHT = 144;
 const KEYBOARD_STEP = 24;
+const HANDLE_HOVER_DELAY = 200;
 const DEFAULT_INPUT_SHARE: Record<WorkspaceLayout, number> = { columns: 0.5, rows: 0.5, output: 0.4 };
 
 type PaneLengths = { input: number; output: number };
@@ -15,6 +16,10 @@ type Drag = {
   pointerId: number;
   origin: number;
   lengths: PaneLengths;
+};
+type HandleHover = {
+  handle: HTMLDivElement;
+  timeout?: number;
 };
 
 function gridTemplate(inputShare: number, minimum: number) {
@@ -42,6 +47,7 @@ type ResizableGridProps = {
 export function ResizableGrid({ view, onSizesChange, content }: ResizableGridProps) {
   const paneElements = useRef<Partial<Record<WorkspacePane, HTMLDivElement | null>>>({});
   const drag = useRef<Drag | null>(null);
+  const hover = useRef<HandleHover | null>(null);
   const [dragSizes, setDragSizes] = useState<WorkspaceSizes | null>(null);
 
   const cancelDrag = useCallback(() => {
@@ -53,15 +59,45 @@ export function ResizableGrid({ view, onSizesChange, content }: ResizableGridPro
     if (active.handle.hasPointerCapture(active.pointerId)) active.handle.releasePointerCapture(active.pointerId);
   }, []);
 
+  const clearHandleHover = useCallback(() => {
+    const active = hover.current;
+    if (!active) return;
+
+    window.clearTimeout(active.timeout);
+    delete active.handle.dataset.resizeReady;
+    hover.current = null;
+  }, []);
+
   useEffect(() => {
-    window.addEventListener("blur", cancelDrag);
-    window.addEventListener("resize", cancelDrag);
+    function cancelInteraction() {
+      cancelDrag();
+      clearHandleHover();
+    }
+
+    window.addEventListener("blur", cancelInteraction);
+    window.addEventListener("resize", cancelInteraction);
     return () => {
-      window.removeEventListener("blur", cancelDrag);
-      window.removeEventListener("resize", cancelDrag);
+      window.removeEventListener("blur", cancelInteraction);
+      window.removeEventListener("resize", cancelInteraction);
       cancelDrag();
     };
-  }, [cancelDrag, view]);
+  }, [cancelDrag, clearHandleHover, view]);
+
+  useEffect(() => clearHandleHover, [clearHandleHover, view.layout, view.panes, view.showIntro]);
+
+  function showHandle(event: PointerEvent<HTMLDivElement>, delay = HANDLE_HOVER_DELAY) {
+    if (event.pointerType !== "mouse") return;
+
+    clearHandleHover();
+    const handle = event.currentTarget;
+    if (delay === 0) {
+      handle.dataset.resizeReady = "";
+      hover.current = { handle };
+    } else {
+      const timeout = window.setTimeout(() => { handle.dataset.resizeReady = ""; }, delay);
+      hover.current = { handle, timeout };
+    }
+  }
 
   const { layout } = view;
   const bothVisible = view.panes.input && view.panes.output;
@@ -91,6 +127,7 @@ export function ResizableGrid({ view, onSizesChange, content }: ResizableGridPro
     const handle = event.currentTarget;
     handle.setPointerCapture(event.pointerId);
     drag.current = { handle, pointerId: event.pointerId, origin: pointerPosition(event, layout), lengths };
+    showHandle(event, 0);
   }
 
   function updateDrag(event: PointerEvent<HTMLDivElement>, layout: WorkspaceLayout, commit: boolean) {
@@ -143,6 +180,8 @@ export function ResizableGrid({ view, onSizesChange, content }: ResizableGridPro
         aria-orientation={isColumn ? "vertical" : "horizontal"}
         aria-controls="workspace-pane-input workspace-pane-output"
         aria-valuenow={Math.round(100 * inputShare(preset))}
+        onPointerEnter={(event) => showHandle(event)}
+        onPointerLeave={(event) => { if (hover.current?.handle === event.currentTarget) clearHandleHover(); }}
         onPointerDown={(event) => startDrag(event, preset)}
         onPointerMove={(event) => updateDrag(event, preset, false)}
         onPointerUp={(event) => updateDrag(event, preset, true)}
@@ -151,14 +190,16 @@ export function ResizableGrid({ view, onSizesChange, content }: ResizableGridPro
         onKeyDown={(event) => resizeWithKeyboard(event, preset)}
         className={cn(
           "group absolute z-10 grid touch-none place-items-center rounded-sm outline-none select-none",
-          isColumn ? "inset-y-0 right-full w-3 cursor-col-resize" : "inset-x-0 bottom-full h-3 cursor-row-resize",
+          isColumn
+            ? "inset-y-0 right-full w-3 data-[resize-ready]:cursor-col-resize"
+            : "inset-x-0 bottom-full h-3 data-[resize-ready]:cursor-row-resize",
           className,
         )}
       >
         <span
           aria-hidden="true"
           className={cn(
-            "pointer-events-none rounded-full bg-muted-foreground/45 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100",
+            "pointer-events-none rounded-full bg-muted-foreground/45 opacity-0 group-data-[resize-ready]:opacity-100 group-focus-visible:opacity-100",
             isColumn ? "h-8 w-1" : "h-1 w-8",
           )}
         />
