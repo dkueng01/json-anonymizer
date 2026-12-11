@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from "react";
+import { useLanguage } from "@/components/LanguageProvider";
 import { cn } from "@/lib/utils";
 import type { WorkspaceLayout, WorkspacePane, WorkspaceSizes, WorkspaceView } from "@/lib/workspace-view";
 
@@ -45,6 +46,7 @@ type ResizableGridProps = {
 };
 
 export function ResizableGrid({ view, onSizesChange, content }: ResizableGridProps) {
+  const { common, messages } = useLanguage();
   const paneElements = useRef<Partial<Record<WorkspacePane, HTMLDivElement | null>>>({});
   const drag = useRef<Drag | null>(null);
   const hover = useRef<HandleHover | null>(null);
@@ -169,7 +171,7 @@ export function ResizableGrid({ view, onSizesChange, content }: ResizableGridPro
 
   function renderHandle(preset: WorkspaceLayout, className?: string) {
     const isColumn = preset !== "rows";
-    const label = `${isColumn ? "Breite" : "Höhe"} zwischen Input JSON und Output ändern`;
+    const label = common.resize(isColumn, messages.panes.input, messages.panes.output);
 
     return (
       <div
